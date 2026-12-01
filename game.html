@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Star Catcher — built by an AI agent from one prompt</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #0b1026; height: 100%; overflow: hidden; }
+  #game { display: block; margin: 0 auto; background: linear-gradient(#0b1026, #1b2a52); }
+  #hud { position: absolute; top: 12px; left: 0; right: 0; text-align: center;
+         font: bold 28px "DejaVu Sans", sans-serif; color: #fff; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="game" width="1280" height="720"></canvas>
+<div id="hud">STAR CATCHER &nbsp;·&nbsp; SCORE <span id="score">0</span> &nbsp;·&nbsp; MISSES <span id="misses">0</span>/3</div>
+<div id="state" style="display:none">{}</div>
+<script>
+const cv = document.getElementById('game');
+const ctx = cv.getContext('2d');
+const W = 1280, H = 720;
+let basketX = W / 2, basketW = 150, basketH = 26, basketY = H - 60;
+let score = 0, misses = 0, over = false, speed = 2.6;
+let stars = [];
+let keys = {};
+window.__game = { get score() { return score; }, get misses() { return misses; },
+  get basketX() { return basketX; }, get over() { return over; },
+  get stars() { return stars.map(s => ({ x: s.x, y: s.y })); } };
+const stateEl = document.getElementById('state');
+function spawn() {
+  stars.push({ x: 40 + Math.random() * (W - 80), y: -20, r: 16 + Math.random() * 10,
+               vy: speed + Math.random() * 1.6, rot: Math.random() * Math.PI, vr: (Math.random() - .5) * .05 });
+}
+function drawStar(x, y, r, rot) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+  ctx.fillStyle = '#ffd94d'; ctx.strokeStyle = '#ff9d00'; ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const rad = i % 2 === 0 ? r : r * 0.45, a = -Math.PI / 2 + i * Math.PI / 5;
+    ctx[i === 0 ? 'moveTo' : 'lineTo'](Math.cos(a) * rad, Math.sin(a) * rad);
+  }
+  ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+}
+function frame() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(255,255,255,.5)';
+  for (let i = 0; i < 60; i++) ctx.fillRect((i * 197) % W, (i * 131) % 300, 2, 2);
+  if (!over) {
+    if (keys.ArrowLeft) basketX -= 9;
+    if (keys.ArrowRight) basketX += 9;
+    basketX = Math.max(basketW / 2, Math.min(W - basketW / 2, basketX));
+    if (Math.random() < 0.03) spawn();
+    speed = 2.6 + score * 0.06;
+    for (const s of stars) { s.y += s.vy; s.rot += s.vr; }
+    stars = stars.filter(s => {
+      if (s.y > H) { misses++; document.getElementById('misses').textContent = misses;
+        if (misses >= 3) over = true; return false; }
+      if (s.y + s.r > basketY && s.y < basketY + basketH &&
+          Math.abs(s.x - basketX) < basketW / 2 + s.r * 0.6) {
+        score++; document.getElementById('score').textContent = score; return false;
+      }
+      return true;
+    });
+  }
+  for (const s of stars) drawStar(s.x, s.y, s.r, s.rot);
+  stateEl.textContent = JSON.stringify({ score, misses, over, basketX,
+    stars: stars.map(s => ({ x: Math.round(s.x), y: Math.round(s.y) })) });
+  ctx.fillStyle = '#ff5fa2';
+  ctx.beginPath();
+  ctx.moveTo(basketX - basketW / 2, basketY);
+  ctx.lineTo(basketX + basketW / 2, basketY);
+  ctx.lineTo(basketX + basketW / 2 - 14, basketY + basketH);
+  ctx.lineTo(basketX - basketW / 2 + 14, basketY + basketH);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#7c2d4e'; ctx.fillRect(basketX - basketW / 2, basketY, basketW, 6);
+  if (over) {
+    ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 64px "DejaVu Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('GAME OVER', W / 2, H / 2 - 10);
+    ctx.font = 'bold 32px "DejaVu Sans", sans-serif';
+    ctx.fillText('You caught ' + score + ' stars!  Press R to play again', W / 2, H / 2 + 50);
+  } else {
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 22px "DejaVu Sans", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('← → move the basket  ·  catch the falling stars!', W / 2, H - 16);
+  }
+  requestAnimationFrame(frame);
+}
+addEventListener('keydown', e => {
+  keys[e.key] = true;
+  if (e.key === 'r' || e.key === 'R') { score = 0; misses = 0; over = false; stars = [];
+    document.getElementById('score').textContent = 0;
+    document.getElementById('misses').textContent = 0; }
+});
+addEventListener('keyup', e => { keys[e.key] = false; });
+cv.addEventListener('mousemove', e => {
+  const r = cv.getBoundingClientRect();
+  basketX = (e.clientX - r.left) * (W / r.width);
+});
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
